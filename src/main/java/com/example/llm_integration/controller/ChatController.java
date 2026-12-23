@@ -4,6 +4,8 @@ package com.example.llm_integration.controller;
 import org.springframework.web.bind.annotation.*;
 import com.example.llm_integration.service.ChatService;
 
+import reactor.core.publisher.Flux;
+
 @CrossOrigin(origins = "*")
 @RestController
 @RequestMapping("/api")
@@ -16,12 +18,12 @@ public class ChatController {
     }
 
     @PostMapping("/chat")
-    public String chat(@RequestBody String message) {
+    public Flux<String> chat(@RequestBody String message) {
         return chatService.chat(message);
     }
 
-    @DeleteMapping
-    public void clearChat() {
-        chatService.clearHistory();
-    }
+    // @DeleteMapping
+    // public void clearChat() {
+        // chatService.clearHistory();
+    // }
 }
