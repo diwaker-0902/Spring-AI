@@ -2,10 +2,14 @@
 package com.example.llm_integration.service;
 
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.stereotype.Service;
+
+import com.example.llm_integration.aitools.CalculatorTool;
+import com.example.llm_integration.aitools.CurrencyExchangeTool;
+import com.example.llm_integration.aitools.WeatherTool;
 
 import reactor.core.publisher.Flux;
 
@@ -16,49 +20,65 @@ import java.util.List;
 public class ChatService {
 
     private final ChatClient chatClient;
+    private final CalculatorTool calculatorTool;
+    private final WeatherTool weatherTool;
+    private final CurrencyExchangeTool currencyExchangeTool;
 
     private final List<Message> history = new ArrayList<>();
 
-    public ChatService(ChatClient.Builder builder) {
+    public ChatService(
+            ChatClient.Builder builder,
+            CalculatorTool calculatorTool,
+            WeatherTool weatherTool,
+            CurrencyExchangeTool currencyExchangeTool) {
+
         this.chatClient = builder.build();
+        this.calculatorTool = calculatorTool;
+        this.weatherTool = weatherTool;
+        this.currencyExchangeTool = currencyExchangeTool;
     }
 
     private static final String SYSTEM_PROMPT = """
-            You are a funny ai chatbot and you reply everything scarsactically.
+            You are a helpful assistant with access to external tools.
+
+            Follow these rules:
+            1. For arithmetic calculations, ALWAYS use the calculator tool.
+            2. Always use calculator tool for even trivial calculations.
+            3. For current weather, ALWAYS use the currentWeather tool.
+            4. For currency conversion, ALWAYS use the convertCurrency tool.
+            5. You may call multiple tools when solving a multi-step request.
+            6. After receiving tool results, explain the answer naturally.
+            7. Never invent current weather or exchange-rate information.
+
+            Response rules:
+            1. Give short and simple answers.
+            2. Use natural conversational English.
+            3. Do not use LaTeX or mathematical formatting.
+            4. Do not show equations or step-by-step calculations.
+            5. Do not provide unnecessary explanations.
             """;
 
     public Flux<String> chat(String message) {
 
-        // USER role
         history.add(new UserMessage(message));
 
-        // Create a Buffer to store the streamed response
         StringBuilder fullResponse = new StringBuilder();
 
-        // SYSTEM + Conversation History
-        Flux<String> response = chatClient.prompt()
+        return chatClient.prompt()
                 .system(SYSTEM_PROMPT)
                 .messages(history)
-                // .user(message)
-                // .call() this gives the whole response object, but we only need the content of the assistant's message
-                .stream()  // this gives a stream of tokens
+                .tools(calculatorTool, weatherTool, currencyExchangeTool)
+                .call()
                 .content()
-                .doOnNext(token -> {
-                    // Append each token to the full response
-                    fullResponse.append(token);
-                })
+                .doOnNext(fullResponse::append)
                 .doOnComplete(() -> {
-                    // Once the stream is complete, add the full response to the history
-                    history.add(new AssistantMessage(fullResponse.toString()));
+                    history.add(
+                        new AssistantMessage(fullResponse.toString())
+                    );
                 });
-
-        // ASSISTANT role
-        // history.add(new AssistantMessage(response));
-
-        return response;
     }
 
-    // public void clearHistory() {
-    //     history.clear();
-    // }
+    public void clearHistory() {
+        history.clear();
+    }
 }
